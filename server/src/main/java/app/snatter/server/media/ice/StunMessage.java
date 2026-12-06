@@ -105,7 +105,8 @@ public record StunMessage(Type type, TransactionId transactionId, List<StunAttri
         /**
          * Attributes it carries that this code does not read and that the
          * sender requires be understood (types below 0x8000, RFC 8489 §14). A
-         * request with any is answered 420, not acted on.
+         * request with any is not acted on, but answered 420 with
+         * {@link StunAttribute.UnknownAttributes} naming them.
          */
         public List<Integer> unknownRequired() {
             return unknownRequired;

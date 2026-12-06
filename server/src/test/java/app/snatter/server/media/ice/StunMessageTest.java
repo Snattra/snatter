@@ -9,6 +9,7 @@ import app.snatter.server.media.ice.StunAttribute.ErrorCode;
 import app.snatter.server.media.ice.StunAttribute.IceControlled;
 import app.snatter.server.media.ice.StunAttribute.IceControlling;
 import app.snatter.server.media.ice.StunAttribute.Priority;
+import app.snatter.server.media.ice.StunAttribute.UnknownAttributes;
 import app.snatter.server.media.ice.StunAttribute.UseCandidate;
 import app.snatter.server.media.ice.StunAttribute.Username;
 import app.snatter.server.media.ice.StunAttribute.XorMappedAddress;
@@ -21,7 +22,10 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
+import java.util.stream.IntStream;
 import org.ice4j.attribute.Attribute;
+import org.ice4j.attribute.ErrorCodeAttribute;
+import org.ice4j.attribute.UnknownAttributesAttribute;
 import org.ice4j.attribute.XorMappedAddressAttribute;
 import org.ice4j.message.Message;
 import org.junit.jupiter.api.Test;
@@ -134,6 +138,8 @@ class StunMessageTest {
         for (StunMessage response : List.of(
             new StunMessage(Type.BINDING_ERROR, id, List.of(new ErrorCode(401, "Unauthorized"))),
             new StunMessage(Type.BINDING_ERROR, id, List.of(new ErrorCode(487, "Role Conflict"))),
+            new StunMessage(Type.BINDING_ERROR, id, List.of(new ErrorCode(420, "Unknown Attribute"),
+                new UnknownAttributes(List.of(0x0003, 0x0010, 0x7fff)))),
             new StunMessage(Type.BINDING_SUCCESS, id, List.of(new XorMappedAddress(SAMPLE_IPV6))),
             new StunMessage(Type.BINDING_INDICATION, id, List.of()))) {
             assertEquals(response, read(response.encodeSigned(PASSWORD)).message());
@@ -155,6 +161,34 @@ class StunMessageTest {
             var ice4jAddress = mapped.getAddress(idBytes);
             assertEquals(address, new InetSocketAddress(ice4jAddress.getAddress(), ice4jAddress.getPort()));
             assertTrue(read.containsAttribute(Attribute.MESSAGE_INTEGRITY));
+        }
+
+        byte[] written = new StunMessage(Type.BINDING_ERROR, id, List.of(new ErrorCode(420, "Unknown Attribute"),
+            new UnknownAttributes(List.of(0x0003, 0x0010, 0x7fff)))).encodeSigned(PASSWORD);
+        Message read = Message.decode(written, 0, written.length);
+        assertEquals(Message.BINDING_ERROR_RESPONSE, read.getMessageType());
+        var error = (ErrorCodeAttribute) read.getAttribute(Attribute.ERROR_CODE);
+        assertEquals(420, error.getErrorCode());
+        assertEquals("Unknown Attribute", error.getReasonPhrase());
+        var unknown = (UnknownAttributesAttribute) read.getAttribute(Attribute.UNKNOWN_ATTRIBUTES);
+        assertEquals(List.of(0x0003, 0x0010, 0x7fff),
+            IntStream.range(0, unknown.getAttributeCount()).mapToObj(i -> (int) unknown.getAttribute(i)).toList());
+    }
+
+    @Test
+    void textThatIsNotUtf8IsMalformed() {
+        // A USERNAME, then an ERROR-CODE reason, of one byte: "a" is UTF-8, 0xff and 0x80 are not.
+        String request = "00010008" + "2112a442" + "000000000000000000000001" + "00060001%s000000";
+        String error = "0111000c" + "2112a442" + "000000000000000000000001" + "0009000500000401%s000000";
+        assertEquals(List.of(new Username("a")), read(HexFormat.of().parseHex(request.formatted("61")))
+            .message().attributes());
+        assertEquals(List.of(new ErrorCode(401, "a")), read(HexFormat.of().parseHex(error.formatted("61")))
+            .message().attributes());
+        for (String notUtf8 : List.of("ff", "80")) {
+            for (String message : List.of(request, error)) {
+                byte[] bytes = HexFormat.of().parseHex(message.formatted(notUtf8));
+                assertEquals(Optional.empty(), StunMessage.decode(bytes, 0, bytes.length));
+            }
         }
     }
 

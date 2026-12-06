@@ -4,6 +4,7 @@ import app.snatter.server.media.ice.StunAttribute.ErrorCode;
 import app.snatter.server.media.ice.StunAttribute.IceControlled;
 import app.snatter.server.media.ice.StunAttribute.IceControlling;
 import app.snatter.server.media.ice.StunAttribute.Priority;
+import app.snatter.server.media.ice.StunAttribute.UnknownAttributes;
 import app.snatter.server.media.ice.StunAttribute.UseCandidate;
 import app.snatter.server.media.ice.StunAttribute.Username;
 import app.snatter.server.media.ice.StunAttribute.XorMappedAddress;
@@ -11,6 +12,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.UnknownHostException;
 import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -32,6 +34,7 @@ final class StunCodec {
     private static final int USERNAME = 0x0006;
     private static final int MESSAGE_INTEGRITY = 0x0008;
     private static final int ERROR_CODE = 0x0009;
+    private static final int UNKNOWN_ATTRIBUTES = 0x000A;
     private static final int PRIORITY = 0x0024;
     private static final int USE_CANDIDATE = 0x0025;
     private static final int FINGERPRINT = 0x8028;
@@ -95,6 +98,11 @@ final class StunCodec {
                 yield new Field(ERROR_CODE, ByteBuffer.allocate(4 + reason.length)
                     .putShort((short) 0).put((byte) (e.code() / 100)).put((byte) (e.code() % 100)).put(reason)
                     .array());
+            }
+            case UnknownAttributes u -> {
+                ByteBuffer types = ByteBuffer.allocate(2 * u.types().size());
+                u.types().forEach(t -> types.putShort((short) (int) t));
+                yield new Field(UNKNOWN_ATTRIBUTES, types.array());
             }
         };
     }
@@ -228,6 +236,16 @@ final class StunCodec {
                 }
                 yield new ErrorCode(errorClass * 100 + number, utf8(value.slice(4, length - 4)));
             }
+            case UNKNOWN_ATTRIBUTES -> {
+                if (length % 2 != 0) {
+                    throw new MalformedAttribute();
+                }
+                List<Integer> types = new ArrayList<>();
+                for (int i = 0; i < length; i += 2) {
+                    types.add(value.getShort(i) & 0xffff);
+                }
+                yield new UnknownAttributes(types);
+            }
             default -> null;
         });
     }
@@ -239,10 +257,13 @@ final class StunCodec {
         return value;
     }
 
-    private static String utf8(ByteBuffer value) {
-        byte[] bytes = new byte[value.remaining()];
-        value.get(0, bytes);
-        return new String(bytes, StandardCharsets.UTF_8);
+    /** Text that is not UTF-8 is malformed, not read with replacement characters. */
+    private static String utf8(ByteBuffer value) throws MalformedAttribute {
+        try {
+            return StandardCharsets.UTF_8.newDecoder().decode(value.duplicate()).toString();
+        } catch (CharacterCodingException e) {
+            throw new MalformedAttribute();
+        }
     }
 
     private static InetAddress address(byte[] ip) {

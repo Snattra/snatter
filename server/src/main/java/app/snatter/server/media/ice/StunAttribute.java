@@ -1,6 +1,7 @@
 package app.snatter.server.media.ice;
 
 import java.net.InetSocketAddress;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -58,6 +59,19 @@ public sealed interface StunAttribute {
                 throw new IllegalArgumentException("Not an error code: " + code);
             }
             Objects.requireNonNull(reason);
+        }
+    }
+
+    /** In a 420 response: the request's attributes that had to be understood and were not. */
+    record UnknownAttributes(List<Integer> types) implements StunAttribute {
+
+        public UnknownAttributes {
+            types = List.copyOf(types);
+            for (int type : types) {
+                if (type < 0 || type > 0xFFFF) {
+                    throw new IllegalArgumentException("Not an attribute type: " + type);
+                }
+            }
         }
     }
 }
