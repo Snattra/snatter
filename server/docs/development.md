@@ -550,10 +550,14 @@ candidates, which browsers hide behind mDNS names anyway. `connected()`
 gives the socket and address to carry media on once the peer has picked a
 path. A check counts only if it is signed with the connection's password
 (MESSAGE-INTEGRITY): its USERNAME travels in the clear, so anyone who saw
-one could otherwise make their own address the path. ice4j does not check
-the signature on the answers to the server's own checks, but the server
-sends those only to addresses whose checks were signed, so that gap cannot
-be reached.
+one could otherwise make their own address the path. The signature does not
+cover the address a check comes from, though, and ice4j does not check the
+signature on the answers to the server's own checks. Someone who can see a
+member's checks can still send a copy of a signed one from their own
+address ahead of the original, answer the server's check back unsigned,
+and take the path. That costs the member their voice, but never its
+contents: the DTLS fingerprint keeps the attacker from hearing or sending
+media.
 
 **Encryption is DTLS-SRTP.** `SrtpConnection` runs over that path. Its
 certificate is made for the connection and its fingerprint goes into the
