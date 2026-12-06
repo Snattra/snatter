@@ -10,6 +10,7 @@ import java.net.UnknownHostException;
 import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.List;
+import org.ice4j.StackProperties;
 import org.ice4j.Transport;
 import org.ice4j.TransportAddress;
 import org.ice4j.ice.harvest.AbstractUdpListener;
@@ -115,6 +116,9 @@ public class MediaPort {
         System.setProperty("ice4j.harvest.use-link-local-addresses", "false");
         // Otherwise ice4j asks the EC2 metadata address whether it runs on AWS, at every start.
         System.setProperty("ice4j.harvest.mapping.aws.enabled", "false");
+        // A check must be signed with the session's password (RFC 8445 §7.3, RFC 8489 §9.1.3), or anyone who
+        // saw a check's USERNAME could become the session's path. Browsers sign every check.
+        System.setProperty(StackProperties.REQUIRE_MESSAGE_INTEGRITY, "true");
     }
 
     /** Starts the server's side of ICE for one more connection. */

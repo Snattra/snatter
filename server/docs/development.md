@@ -548,7 +548,12 @@ the checks to the peer, as with a server that implements ICE lite. The
 peer's address comes from its checks, so the server takes none of its
 candidates, which browsers hide behind mDNS names anyway. `connected()`
 gives the socket and address to carry media on once the peer has picked a
-path.
+path. A check counts only if it is signed with the connection's password
+(MESSAGE-INTEGRITY): its USERNAME travels in the clear, so anyone who saw
+one could otherwise make their own address the path. ice4j does not check
+the signature on the answers to the server's own checks, but the server
+sends those only to addresses whose checks were signed, so that gap cannot
+be reached.
 
 **Encryption is DTLS-SRTP.** `SrtpConnection` runs over that path. Its
 certificate is made for the connection and its fingerprint goes into the
